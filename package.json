@@ -1,0 +1,20 @@
+{
+  "name": "orbitsettle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Programmable time-locked claimable escrow and atomic batch settlement workbench for Stellar Protocol 30 (Testnet).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node --test tests/unit.test.js",
+    "verify:testnet": "node scripts/verify_testnet_e2e.mjs"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.0"
+  }
+}
