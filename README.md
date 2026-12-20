@@ -2,6 +2,9 @@
 
 Time-locked milestone escrow and atomic multi-recipient batch settlement on **Stellar Testnet (Protocol 30 "Bell")**, built with `@stellar/stellar-sdk` v17.5.0.
 
+- **Live Demo (GitHub Pages):** https://nguyenhuuthang1206-byte.github.io/orbitsettle/
+- **Repository:** https://github.com/nguyenhuuthang1206-byte/orbitsettle
+
 ## Why this exists
 
 Open-source bounty organizers, grant committees, and remote contractor teams often need two settlement primitives:
