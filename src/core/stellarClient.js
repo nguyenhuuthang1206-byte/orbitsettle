@@ -305,6 +305,106 @@ export async function submitAtomicBatch({ sponsorSecret, plan, manifestHashHex }
 }
 
 /**
+ * Build an UNSIGNED Transaction Envelope XDR for a dual-branch Claimable Balance escrow.
+ * Allows sponsors to inspect or sign externally (Freighter, hardware wallet, Stellar Lab)
+ * without ever exposing a secret key to the browser.
+ */
+export async function buildUnsignedEscrowXdr({
+  sponsorPublicKey,
+  recipientPublicKey,
+  amountXlm,
+  schedule,
+  memoText = 'OrbitSettle Escrow',
+}) {
+  if (!isValidStrKeyPublic(sponsorPublicKey) || !isValidStrKeyPublic(recipientPublicKey)) {
+    throw new Error('Sponsor and recipient must be valid Stellar Ed25519 public keys.');
+  }
+  const horizon = createHorizonServer();
+  const sourceAccount = await horizon.loadAccount(sponsorPublicKey.trim());
+
+  const releaseTs = String(schedule.releaseAt);
+  const expiryTs = String(schedule.expiryAt);
+  const recipientPredicate = schedule.immediateRelease
+    ? Claimant.predicateBeforeAbsoluteTime(expiryTs)
+    : Claimant.predicateAnd(
+        Claimant.predicateNot(Claimant.predicateBeforeAbsoluteTime(releaseTs)),
+        Claimant.predicateBeforeAbsoluteTime(expiryTs)
+      );
+  const sponsorReclaimPredicate = Claimant.predicateNot(
+    Claimant.predicateBeforeAbsoluteTime(expiryTs)
+  );
+
+  const txBuilder = new TransactionBuilder(sourceAccount, {
+    fee: '1000',
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.createClaimableBalance({
+        asset: Asset.native(),
+        amount: String(amountXlm),
+        claimants: [
+          new Claimant(recipientPublicKey.trim(), recipientPredicate),
+          new Claimant(sponsorPublicKey.trim(), sponsorReclaimPredicate),
+        ],
+      })
+    )
+    .setTimeout(300);
+
+  if (memoText && memoText.trim().length > 0) {
+    txBuilder.addMemo(Memo.text(memoText.trim().slice(0, 28)));
+  }
+
+  const tx = txBuilder.build();
+  return {
+    xdr: tx.toXDR(),
+    networkPassphrase: Networks.TESTNET,
+    operationCount: 1,
+    feeStroops: tx.fee,
+  };
+}
+
+/**
+ * Build an UNSIGNED Transaction Envelope XDR for an atomic multi-recipient batch payout.
+ */
+export async function buildUnsignedBatchXdr({ sponsorPublicKey, plan, manifestHashHex }) {
+  if (!isValidStrKeyPublic(sponsorPublicKey)) {
+    throw new Error('Sponsor must be a valid Stellar Ed25519 public key.');
+  }
+  for (const row of plan.rows) {
+    if (!isValidStrKeyPublic(row.destination)) {
+      throw new Error(`Row ${row.index}: invalid StrKey checksum for ${row.destination}`);
+    }
+  }
+  const horizon = createHorizonServer();
+  const sourceAccount = await horizon.loadAccount(sponsorPublicKey.trim());
+
+  const txBuilder = new TransactionBuilder(sourceAccount, {
+    fee: '1000',
+    networkPassphrase: Networks.TESTNET,
+  });
+  for (const row of plan.rows) {
+    txBuilder.addOperation(
+      Operation.payment({
+        destination: row.destination,
+        asset: Asset.native(),
+        amount: row.amountXlm,
+      })
+    );
+  }
+  if (manifestHashHex && /^[0-9a-f]{64}$/i.test(manifestHashHex)) {
+    txBuilder.addMemo(Memo.hash(manifestHashHex));
+  }
+  const tx = txBuilder.setTimeout(300).build();
+  return {
+    xdr: tx.toXDR(),
+    networkPassphrase: Networks.TESTNET,
+    operationCount: plan.operationCount,
+    feeStroops: tx.fee,
+    manifestHashHex,
+  };
+}
+
+/**
  * Live On-Chain Audit Verifier: inspect any Stellar Testnet tx hash directly from Horizon.
  */
 export async function verifyTransactionOnChain(txHash) {

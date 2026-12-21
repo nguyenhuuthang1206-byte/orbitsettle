@@ -1,65 +1,63 @@
 # OrbitSettle
 
-Time-locked milestone escrow and atomic multi-recipient batch settlement on **Stellar Testnet (Protocol 30 "Bell")**, built with `@stellar/stellar-sdk` v17.5.0.
+Time-locked milestone escrow with automatic expiry reclaim and atomic 100-recipient batch settlement on **Stellar Testnet (Protocol 30 "Bell")**, built with `@stellar/stellar-sdk` v17.5.0.
 
-- **Live Demo (GitHub Pages):** https://nguyenhuuthang1206-byte.github.io/orbitsettle/
+- **Live Demo:** https://nguyenhuuthang1206-byte.github.io/orbitsettle/
 - **Repository:** https://github.com/nguyenhuuthang1206-byte/orbitsettle
 
-## Why this exists
+![OrbitSettle Desktop Workbench](docs/screenshots/desktop_1440.png)
 
-Open-source bounty organizers, grant committees, and remote contractor teams often need two settlement primitives:
+## Problem and approach
 
-1. **Time-locked milestone escrow with automatic expiry refund** — release funds to a contributor during a defined claim window, and return funds to the sponsor if unclaimed after the deadline.
-2. **Atomic multi-recipient batch payouts with audit trails** — pay up to 100 contributors in one all-or-nothing transaction with a verifiable receipt.
+Grant committees, open-source bounty programs, and remote teams repeatedly need two settlement flows:
 
-On EVM chains, both require deploying and auditing custom smart contracts. Stellar provides native L1 `ClaimableBalance` predicates and 100-operation atomic transactions out of the box at base fees of 100 stroops (`0.00001 XLM`) per operation. OrbitSettle wraps those L1 primitives into a clean workbench and a reusable zero-dependency core engine (`src/core/`).
+1. **Dual-branch milestone escrow:** pay a contributor only inside a defined claim window, and return funds to the sponsor automatically if unclaimed after the deadline.
+2. **Atomic multi-recipient batch payouts:** settle up to 100 payouts in one all-or-nothing transaction with a verifiable audit digest.
 
-## What it does
+Instead of deploying and auditing custom escrow contracts, OrbitSettle uses Stellar Layer 1 `ClaimableBalance` predicates and 100-operation atomic transactions directly at `100 stroops` (`0.00001 XLM`) per operation. The core engine (`src/core/`) has zero external dependencies beyond `@stellar/stellar-sdk`.
 
-- **On-Chain Audit Verifier:** Queries Horizon Testnet directly for any 64-character transaction hash or 72-character Claimable Balance ID, decodes base64 `Memo.hash` back into hex, and lists every operation and predicate rule.
-- **Testnet Sandbox Wallets:** Generates ephemeral Testnet keypairs in `sessionStorage` and funds them with 10,000 test XLM via official Stellar Friendbot so anyone can test end-to-end without configuring external wallets.
+## Features
+
+- **On-Chain Audit Verifier:** Queries Horizon Testnet for any 64-character transaction hash or 72-character Claimable Balance ID, decodes base64 `Memo.hash` to hex, and lists every operation and predicate branch.
+- **CSV Manifest ↔ On-Chain `Memo.hash` Verifier:** Recomputes the canonical SHA-256 digest of a payout CSV in-browser and checks bit-for-bit equality against the on-chain `Memo.hash` returned by Horizon.
 - **Dual-Branch Milestone Escrow (`ClaimPredicate`):**
-  - Branch A (Recipient): `beforeAbsoluteTime(expiryAt)` for immediate release, or `AND(NOT(beforeAbsoluteTime(releaseAt)), beforeAbsoluteTime(expiryAt))` for delayed release.
-  - Branch B (Sponsor): `NOT(beforeAbsoluteTime(expiryAt))` for automatic post-deadline reclaim.
-- **Atomic Batch Settlement:** Parses CSV payout manifests (`destination, amount_xlm, label`), sums amounts in exact `BigInt` stroops (zero floating-point drift), computes a deterministic SHA-256 digest of the canonical manifest, attaches it via `Memo.hash`, and submits up to 100 payment operations in a single atomic transaction.
-- **Live Protocol 30 Telemetry:** Displays latest Horizon Testnet ledger sequence, protocol version (`v30`), base fee in stroops, and Soroban RPC health.
+  - *Branch A (Payee):* `beforeAbsoluteTime(expiryAt)` or `AND(NOT(beforeAbsoluteTime(releaseAt)), beforeAbsoluteTime(expiryAt))`.
+  - *Branch B (Sponsor):* `NOT(beforeAbsoluteTime(expiryAt))` for automatic post-expiry reclaim.
+- **Unsigned XDR Export:** Builds unsigned transaction envelopes (`buildUnsignedEscrowXdr`, `buildUnsignedBatchXdr`) from live account sequence numbers so teams can inspect and sign externally in Freighter, hardware wallets, or Stellar Laboratory without exposing secret keys to the browser.
+- **Testnet Sandbox Wallets:** Generates ephemeral Testnet keypairs in `sessionStorage` and funds them with 10,000 test XLM via official Friendbot for immediate end-to-end testing.
+- **Live Protocol 30 Telemetry:** Displays Horizon ledger sequence, protocol version (`v30`), base fee in stroops, and Soroban RPC health.
 
 ## Verified Stellar Testnet Proof (Protocol 30)
 
-Executed against `https://horizon-testnet.stellar.org` and `https://soroban-testnet.stellar.org` on 2026-12-20 via `npm run verify:testnet`:
+Executed against `https://horizon-testnet.stellar.org` and `https://soroban-testnet.stellar.org` on 2026-12-21 via `npm run verify:testnet`:
 
 | Step | Ledger | Fee | Reference |
 | :--- | ---: | ---: | :--- |
-| **1. Dual-branch Claimable Balance Escrow (125.5 XLM)** | `6342685` | `100 stroops` | Tx: [`2b15554c...a3d494`](https://stellar.expert/explorer/testnet/tx/2b15554caee75a088d471c182647f3e7efe09711e2c91731be51e9afdca3d494)<br>Balance ID: `00000000b83137926700d3b64863f84eb998b34d43b3b21de7b2e897b014006afc9ccbb8` |
-| **2. Recipient On-Chain Claim (125.5 XLM)** | `6342686` | `100 stroops` | Tx: [`4d5bb41a...1e0a62`](https://stellar.expert/explorer/testnet/tx/4d5bb41ac9a1131ed742cb06a3c903c30f62cbf92b8ca5142fc69db7211e0a62) |
-| **3. Atomic 3-Recipient Batch (92.5 XLM + SHA-256 Memo)** | `6342687` | `300 stroops` | Tx: [`1b9ace33...b809ae`](https://stellar.expert/explorer/testnet/tx/1b9ace33efd2d7aba679856ee09b37c19944f63fb5b78974c0e1238002b809ae)<br>SHA-256 Memo: `b66cbb33422117efe4b8ac34e63073107e16bbcbc10364f648fba70a9ec95b4e` |
+| **1. Branch A · Create Escrow (125.5 XLM)** | `6359210` | `100 stroops` | Tx: [`c6b86890...89428a`](https://stellar.expert/explorer/testnet/tx/c6b868903cae09ff812f2834635bca383add0a3a672cc5917d95446d9989428a)<br>Balance ID: `00000000384ed3df11f51534942399dd2c559ef165743eb1a47a3cfc066461ca48310e0f` |
+| **2. Branch A · Recipient Claim (125.5 XLM)** | `6359211` | `100 stroops` | Tx: [`8526a315...cc131e`](https://stellar.expert/explorer/testnet/tx/8526a315915685f4adf4b26c7ef3a4a3d286876a4e19497bbdae20e193cc131e) |
+| **3. Branch B · Short-Expiry Escrow (42 XLM)** | `6359212` | `100 stroops` | Tx: [`326bbbec...3d6411`](https://stellar.expert/explorer/testnet/tx/326bbbec532ca98e3eb624615712568a6b508972857605a29e1ad43f613d6411)<br>Balance ID: `00000000b54fb4e48597ecf85346291c7b536c58091759f4bc1f7ebe9a624ff3215f3faf` |
+| **4. Branch B · Sponsor Auto-Reclaim (42 XLM)** | `6359217` | `100 stroops` | Tx: [`b944748f...0ec339`](https://stellar.expert/explorer/testnet/tx/b944748fb6e3566a5027d9d9ea5ee256b16ee9618c8e7d266e8ce0ed9b0ec339) |
+| **5. Atomic 3-Op Batch (92.5 XLM + SHA-256)** | `6359218` | `300 stroops` | Tx: [`afd42bae...02e91a`](https://stellar.expert/explorer/testnet/tx/afd42bae9ab8bd112440caf96424f924bd0ebf32321e83433e045887d902e91a)<br>SHA-256 Memo: `bf92b5809eadd95380d4237e25d0a33a5ee493543cd606691435e2e24d664fe4` |
 
-All three hashes are pre-loaded as one-click audit buttons on the home screen and verified live against Horizon Testnet.
+All five transactions are pre-loaded as one-click audit buttons on the home screen, along with a one-click CSV-to-Memo.hash verification sample.
 
-## How to run
+## Run locally
 
-Requirements: **Node.js 22+** and **npm**. No environment variables or API keys are required.
+Requires **Node.js 22+** and **npm**. No API keys or `.env` files are needed.
 
 ```bash
 npm install
+npm test
 npm run dev
 ```
 
-Open the local URL printed by Vite (default `http://localhost:5173`).
-
-### Run unit tests
-
-```bash
-npm test
-```
-
-### Run a fresh end-to-end Stellar Testnet proof
+### Reproduce live Testnet proof
 
 ```bash
 npm run verify:testnet
 ```
 
-This creates fresh ephemeral Testnet keypairs, funds them with Friendbot, executes an escrow create, an on-chain claim, and a 3-recipient atomic batch payout, then verifies all three transactions back from Horizon Testnet. Secret keys are never printed or saved.
+Creates fresh ephemeral Testnet keypairs, funds via Friendbot, runs Branch A (Create + Recipient Claim), Branch B (Short-Expiry Create + Wait + Sponsor Auto-Reclaim), and an Atomic 3-Recipient Batch with SHA-256 `Memo.hash`, then verifies all five transactions and the CSV manifest digest against Horizon. Secret keys are never printed or saved.
 
 ### Production build
 
@@ -67,30 +65,31 @@ This creates fresh ephemeral Testnet keypairs, funds them with Friendbot, execut
 npm run build
 ```
 
+## Security and trust model
+
+- **On-chain enforcement:** Claim windows and post-expiry reclaim are enforced by Stellar L1 validators via `ClaimPredicate`, not by any off-chain server or backend cron.
+- **Zero-drift arithmetic:** All XLM amounts and transaction fees are calculated in `BigInt` stroops (`1 XLM = 10,000,000 stroops`), rejecting negative values or >7 decimal places.
+- **Key handling:** Sandbox Testnet keys stay in browser `sessionStorage` only for testing. Production or multisig workflows should use **Export Unsigned XDR** and sign externally (Freighter, hardware wallet, or Stellar Laboratory).
+- **Current scope and limits:** Configured for **Stellar Testnet** and native `XLM`. Issued assets (USDC/EURC with trustline checks) and direct browser wallet signing are planned for the next release.
+
 ## Architecture
 
 ```text
 src/
 ├── core/
-│   ├── stroops.js         # Exact BigInt stroop conversion & fee estimation
-│   ├── predicates.js      # Dual-branch ClaimPredicate schedule & Horizon tree formatter
-│   ├── batchPlan.js       # CSV parser, 100-op validator & Web Crypto SHA-256 manifest hash
-│   └── stellarClient.js   # @stellar/stellar-sdk v17.5.0 Horizon + Soroban RPC client
+│   ├── stroops.js         # Exact BigInt stroop math & fee estimation
+│   ├── predicates.js      # Dual-branch ClaimPredicate schedule & Horizon formatter
+│   ├── batchPlan.js       # CSV parser, 100-op validator, SHA-256 & manifest verifier
+│   └── stellarClient.js   # Horizon + Soroban RPC client & Unsigned XDR builders
 ├── data/
-│   └── verifiedProof.js   # Public Testnet transaction hashes & ledger numbers
+│   └── verifiedProof.js   # Public Testnet hashes, ledgers & sample CSV (no secrets)
 └── ui/
-    ├── styles.css         # Responsive light theme (1440px desktop & 390px mobile)
-    └── app.js             # Browser workbench wired to src/core/
-scripts/
-└── verify_testnet_e2e.mjs # Reproducible live Testnet verification script
-tests/
-└── unit.test.js           # Node native test runner suite
+    ├── styles.css         # Orbital Blueprint UI (1440px & 390px responsive)
+    └── app.js             # Workbench UI wired to src/core/
+scripts/verify_testnet_e2e.mjs
+tests/unit.test.js
+.github/workflows/ci.yml
 ```
-
-## Current scope and honest limits
-
-- **Network:** Configured for **Stellar Testnet** only. Mainnet signing and hardware/browser wallet connectors (Varial / Stellar Wallets Kit) are intentionally omitted from this build so judges can run full escrow and batch flows with zero real-fund risk.
-- **Asset:** Native `XLM` is implemented end-to-end. Issued assets (USDC, EURC) follow the same `Operation.createClaimableBalance` and `Operation.payment` paths once trustlines exist, and are left as the next milestone.
 
 ## License
 

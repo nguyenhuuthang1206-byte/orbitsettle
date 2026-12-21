@@ -3,15 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OrbitSettle — Stellar Protocol 30 Escrow &amp; Atomic Batch Workbench</title>
+    <title>OrbitSettle — Stellar Protocol 30 L1 Escrow &amp; Atomic Batch</title>
     <meta
       name="description"
-      content="Zero-contract dual-branch Claimable Balance escrow and atomic multi-recipient batch settlement on Stellar Testnet (Protocol 30)."
+      content="Zero-contract dual-branch Claimable Balance escrow and 100-op atomic batch settlement on Stellar Testnet (Protocol 30)."
     />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./src/ui/styles.css" />
@@ -20,10 +21,10 @@
     <header class="topbar">
       <div class="container topbar-inner">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">OS</span>
-          <div>
-            <h1 class="brand-title">OrbitSettle</h1>
-            <p class="brand-sub">L1 Claimable Escrow &amp; Atomic Batch Settlement · Stellar Testnet</p>
+          <img class="brand-logo" src="./favicon.svg" alt="" width="32" height="32" />
+          <div class="brand-text">
+            <span class="brand-title">OrbitSettle</span>
+            <span class="brand-tag mono">STELLAR TESTNET · P30</span>
           </div>
         </div>
         <div class="telemetry-strip" aria-live="polite" id="telemetry-strip">
@@ -33,61 +34,108 @@
           </div>
           <div class="metric">
             <span class="metric-label">Ledger</span>
-            <span class="metric-value mono" id="tel-ledger">—</span>
+            <span class="metric-value mono num" id="tel-ledger">—</span>
           </div>
           <div class="metric">
             <span class="metric-label">Base Fee</span>
-            <span class="metric-value mono" id="tel-fee">—</span>
+            <span class="metric-value mono num" id="tel-fee">—</span>
           </div>
           <div class="metric">
             <span class="metric-label">Soroban RPC</span>
             <span class="badge badge-neutral" id="tel-rpc">Checking</span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-telemetry">
-            Refresh
+            Sync
           </button>
         </div>
       </div>
     </header>
 
     <main class="container main-content">
-      <section class="summary-bar" aria-label="Architecture summary">
-        <div class="summary-item">
-          <span class="summary-kicker">Why L1 Predicates</span>
-          <p>Dual-branch Claimable Balances enforce timed recipient release and automatic sponsor refund on expiry with zero custom contract audit surface.</p>
+      <!-- ASYMMETRIC 62/38 HERO: 1 FOCAL POINT + INLINE SVG DUAL-BRANCH DIAGRAM -->
+      <section class="hero" aria-label="OrbitSettle overview">
+        <div class="hero-copy">
+          <p class="hero-kicker mono">ZERO-CONTRACT L1 SETTLEMENT</p>
+          <h1 class="hero-title">Timed Escrow &amp; Atomic Payroll on Stellar L1</h1>
+          <p class="hero-lead">
+            Enforce release windows, automatic sponsor reclaim, and 100-op SHA-256 batches at 100 stroops per op.
+          </p>
+          <div class="hero-stats">
+            <div class="stat-chip">
+              <strong class="mono num accent">5 / 5</strong>
+              <span>Live Testnet Txs</span>
+            </div>
+            <div class="stat-chip">
+              <strong class="mono num">100</strong>
+              <span>Stroops / Op</span>
+            </div>
+            <div class="stat-chip">
+              <strong class="mono num">0</strong>
+              <span>Custom Contracts</span>
+            </div>
+          </div>
         </div>
-        <div class="summary-item">
-          <span class="summary-kicker">Atomic Batching</span>
-          <p>Up to 100 payouts execute all-or-nothing in one Stellar transaction, anchored by a deterministic SHA-256 manifest hash in Memo.hash.</p>
-        </div>
-        <div class="summary-item">
-          <span class="summary-kicker">Exact Stroop Math</span>
-          <p>All amounts and fees compute in BigInt stroops (1 XLM = 10,000,000 stroops) to prevent floating-point drift across multi-row payroll runs.</p>
-        </div>
+
+        <figure class="hero-diagram" aria-label="Dual-branch ClaimPredicate timeline">
+          <div class="diagram-head mono">
+            <span>L1 CLAIMABLE BALANCE · DUAL-BRANCH PREDICATE</span>
+            <span class="dot-live"></span>
+          </div>
+          <svg viewBox="0 0 420 176" width="100%" height="auto" role="img" aria-label="Timeline showing Locked phase, Branch A Recipient Claim window, and Branch B Sponsor Auto-Reclaim after expiry">
+            <defs>
+              <linearGradient id="goldLine" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#64748B" />
+                <stop offset="35%" stop-color="#F5B700" />
+                <stop offset="72%" stop-color="#34D399" />
+                <stop offset="100%" stop-color="#F5B700" />
+              </linearGradient>
+            </defs>
+            <!-- Grid rails -->
+            <line x1="20" y1="88" x2="400" y2="88" stroke="url(#goldLine)" stroke-width="2.5" />
+            <!-- Node 1: Lock -->
+            <circle cx="42" cy="88" r="6" fill="#090E1A" stroke="#94A3B8" stroke-width="2.5" />
+            <text x="42" y="114" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="10" text-anchor="middle">t0 Lock</text>
+            <!-- Branch A box -->
+            <rect x="96" y="22" width="146" height="44" rx="4" fill="#162138" stroke="#34D399" stroke-width="1.5" />
+            <text x="169" y="40" fill="#34D399" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" text-anchor="middle">BRANCH A · PAYEE</text>
+            <text x="169" y="55" fill="#E2E8F0" font-family="Space Grotesk, sans-serif" font-size="11" text-anchor="middle">Claim [release, expiry)</text>
+            <line x1="169" y1="66" x2="169" y2="82" stroke="#34D399" stroke-width="1.5" stroke-dasharray="3 2" />
+            <circle cx="169" cy="88" r="7" fill="#34D399" />
+            <!-- Expiry boundary -->
+            <line x1="268" y1="68" x2="268" y2="108" stroke="#F5B700" stroke-width="2" />
+            <text x="268" y="124" fill="#F5B700" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" text-anchor="middle">expiryAt</text>
+            <!-- Branch B box -->
+            <rect x="278" y="22" width="128" height="44" rx="4" fill="#162138" stroke="#F5B700" stroke-width="1.5" />
+            <text x="342" y="40" fill="#F5B700" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" text-anchor="middle">BRANCH B · SPONSOR</text>
+            <text x="342" y="55" fill="#E2E8F0" font-family="Space Grotesk, sans-serif" font-size="11" text-anchor="middle">Auto-Reclaim &gt;= expiry</text>
+            <line x1="342" y1="66" x2="342" y2="82" stroke="#F5B700" stroke-width="1.5" stroke-dasharray="3 2" />
+            <circle cx="342" cy="88" r="7" fill="#F5B700" />
+            <!-- Footer caption inside SVG -->
+            <text x="20" y="158" fill="#64748B" font-family="JetBrains Mono, monospace" font-size="10">Verified live on Horizon Testnet · Ledgers #6359210–6359218</text>
+          </svg>
+        </figure>
       </section>
 
       <nav class="tabs" role="tablist" aria-label="Workbench sections">
         <button type="button" role="tab" class="tab is-active" data-tab="verifier" aria-selected="true">
-          1. On-Chain Audit Verifier
+          1. On-Chain Audit
         </button>
         <button type="button" role="tab" class="tab" data-tab="wallets" aria-selected="false">
-          2. Testnet Sandbox Wallets
+          2. Testnet Wallets
         </button>
         <button type="button" role="tab" class="tab" data-tab="escrow" aria-selected="false">
           3. Milestone Escrow
         </button>
         <button type="button" role="tab" class="tab" data-tab="batch" aria-selected="false">
-          4. Atomic Batch Payout
+          4. Atomic Batch
         </button>
       </nav>
 
-      <!-- TAB 1: ON-CHAIN AUDIT VERIFIER -->
+      <!-- TAB 1: ON-CHAIN AUDIT VERIFIER + CSV MANIFEST MATCHER -->
       <section class="panel is-active" id="panel-verifier" role="tabpanel">
         <div class="panel-head">
-          <div>
-            <h2>On-Chain Audit Verifier</h2>
-            <p class="muted">Inspect any Stellar Testnet transaction hash or Claimable Balance ID directly from Horizon Testnet. Click a verified proof below to audit live.</p>
-          </div>
+          <h2>Live Horizon Audit</h2>
+          <span class="mono muted-sm">Click any verified Testnet proof to query live</span>
         </div>
 
         <div class="proof-pills" id="verified-proof-pills"></div>
@@ -98,7 +146,7 @@
             id="input-verify-id"
             class="input mono"
             type="text"
-            placeholder="Paste 64-char Tx Hash or 72-char Claimable Balance ID..."
+            placeholder="64-char Tx Hash or 72-char Claimable Balance ID..."
             autocomplete="off"
             spellcheck="false"
             required
@@ -109,7 +157,39 @@
         </form>
 
         <div id="verify-output" class="result-box" aria-live="polite">
-          <p class="muted">Select a verified proof above or paste a Stellar Testnet hash to load live ledger data.</p>
+          <p class="muted">Select a proof above to load live Horizon Testnet data.</p>
+        </div>
+
+        <!-- CSV <-> ON-CHAIN MEMO.HASH VERIFIER -->
+        <div class="card mt-16">
+          <div class="card-head">
+            <h3>Verify Batch CSV against On-Chain Memo.hash</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-load-verified-csv">
+              Load Verified Batch Sample
+            </button>
+          </div>
+          <div class="grid-2">
+            <div class="form-stack">
+              <label class="field">
+                <span>On-Chain Memo.hash (64-hex)</span>
+                <input id="audit-memo-hex" class="input mono" type="text" placeholder="bf92b5..." />
+              </label>
+              <label class="field">
+                <span>Reference Note</span>
+                <input id="audit-ref-note" class="input" type="text" placeholder="OrbitSettle Sprint 12 Payout" />
+              </label>
+              <label class="field">
+                <span>Original Payout CSV</span>
+                <textarea id="audit-csv-text" class="input mono textarea" rows="4" placeholder="G..., amount, label"></textarea>
+              </label>
+              <button type="button" class="btn btn-primary" id="btn-run-manifest-audit">
+                Compare SHA-256 Digest
+              </button>
+            </div>
+            <div id="manifest-audit-result" class="result-box">
+              <p class="muted">Click "Load Verified Batch Sample" then "Compare SHA-256 Digest" to verify zero tampering.</p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -118,11 +198,11 @@
         <div class="panel-head">
           <div>
             <h2>Testnet Sandbox Wallets</h2>
-            <p class="muted">Generate ephemeral Testnet keypairs in your browser session and fund them with 10,000 test XLM via official Stellar Friendbot. Keys stay local in sessionStorage and never leave your browser.</p>
+            <p class="muted-sm">Ephemeral keypairs stored locally in sessionStorage · funded via official Friendbot.</p>
           </div>
           <div class="actions-row">
             <button type="button" class="btn btn-primary" id="btn-setup-sandbox">
-              Generate &amp; Fund Sponsor + Recipient
+              Generate &amp; Fund Wallets
             </button>
             <button type="button" class="btn btn-ghost" id="btn-refresh-wallets">
               Sync Balances
@@ -168,11 +248,11 @@
 
         <div class="card mt-16">
           <div class="card-head">
-            <h3>Active Claimable Balances (Recipient &amp; Sponsor)</h3>
+            <h3>Active Claimable Balances</h3>
             <span class="muted mono" id="cb-count">0 items</span>
           </div>
           <div id="claimables-list" class="list-stack">
-            <p class="muted">Initialize Testnet wallets to inspect and claim on-chain escrows.</p>
+            <p class="muted">Initialize Testnet wallets to inspect and claim escrows.</p>
           </div>
         </div>
       </section>
@@ -180,10 +260,8 @@
       <!-- TAB 3: MILESTONE ESCROW -->
       <section class="panel" id="panel-escrow" role="tabpanel" hidden>
         <div class="panel-head">
-          <div>
-            <h2>Dual-Branch Milestone Escrow</h2>
-            <p class="muted">Lock XLM in an L1 Claimable Balance. The recipient can claim only inside the release window; if unclaimed after expiry, the sponsor automatically reclaims.</p>
-          </div>
+          <h2>Dual-Branch Milestone Escrow</h2>
+          <span class="mono muted-sm">ClaimableBalance · Native L1</span>
         </div>
 
         <div class="grid-2">
@@ -205,24 +283,29 @@
             </div>
             <div class="grid-2-tight">
               <label class="field">
-                <span>Unlock Delay (seconds)</span>
+                <span>Unlock Delay (s)</span>
                 <input id="escrow-delay" class="input mono num" type="number" min="0" step="1" value="0" required />
               </label>
               <label class="field">
-                <span>Claim Window (seconds, min 60)</span>
+                <span>Claim Window (s, ≥60)</span>
                 <input id="escrow-window" class="input mono num" type="number" min="60" step="60" value="86400" required />
               </label>
             </div>
-            <button type="submit" class="btn btn-primary" id="btn-submit-escrow">
-              Create Escrow on Stellar Testnet
-            </button>
+            <div class="actions-row">
+              <button type="submit" class="btn btn-primary" id="btn-submit-escrow">
+                Create on Testnet
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-escrow-xdr">
+                Export Unsigned XDR
+              </button>
+            </div>
           </form>
 
           <div class="card">
-            <h3>Compiled ClaimPredicate Preview</h3>
+            <h3>Compiled ClaimPredicate</h3>
             <div id="predicate-preview" class="code-panel mono"></div>
             <div id="escrow-result" class="result-box mt-16" aria-live="polite">
-              <p class="muted">Initialize Sponsor &amp; Recipient in Tab 2, then submit to write a live Claimable Balance to Stellar Testnet.</p>
+              <p class="muted">Submit with Testnet wallet or export unsigned XDR for Freighter / Stellar Lab.</p>
             </div>
           </div>
         </div>
@@ -231,10 +314,8 @@
       <!-- TAB 4: ATOMIC BATCH PAYOUT -->
       <section class="panel" id="panel-batch" role="tabpanel" hidden>
         <div class="panel-head">
-          <div>
-            <h2>Atomic Multi-Recipient Batch Settlement</h2>
-            <p class="muted">Submit up to 100 XLM payments in one atomic Stellar transaction. A SHA-256 hash of the canonical payout manifest is written into Memo.hash for independent audit.</p>
-          </div>
+          <h2>Atomic Batch Settlement</h2>
+          <span class="mono muted-sm">Up to 100 Ops · SHA-256 Memo.hash</span>
         </div>
 
         <div class="grid-2">
@@ -242,7 +323,7 @@
             <div class="card-head">
               <h3>Payout Manifest (CSV)</h3>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-fill-sample-batch">
-                Fill Sample Rows
+                Fill Sample
               </button>
             </div>
             <label class="field">
@@ -259,16 +340,21 @@
                 required
               ></textarea>
             </label>
-            <button type="submit" class="btn btn-primary" id="btn-submit-batch">
-              Submit Atomic Batch to Testnet
-            </button>
+            <div class="actions-row">
+              <button type="submit" class="btn btn-primary" id="btn-submit-batch">
+                Submit Atomic Batch
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-batch-xdr">
+                Export Unsigned XDR
+              </button>
+            </div>
           </form>
 
           <div class="card">
             <h3>Dry-Run Settlement Plan</h3>
             <div id="batch-preview" class="kv-list"></div>
             <div id="batch-result" class="result-box mt-16" aria-live="polite">
-              <p class="muted">Edit the CSV rows to inspect exact BigInt totals, fee stroops, and SHA-256 Memo.hash.</p>
+              <p class="muted">Edit rows to compute exact BigInt totals, fee stroops, and SHA-256 Memo.hash.</p>
             </div>
           </div>
         </div>
@@ -276,9 +362,9 @@
     </main>
 
     <footer class="footer">
-      <div class="container footer-inner">
-        <span>OrbitSettle · Stellar Testnet (Protocol 30) · Open Source MIT</span>
-        <span>Built on <code>@stellar/stellar-sdk</code> · Horizon &amp; Soroban RPC</span>
+      <div class="container footer-inner mono">
+        <span>OrbitSettle · Stellar Testnet (Protocol 30) · MIT</span>
+        <span>@stellar/stellar-sdk v17.5 · Horizon &amp; Soroban RPC</span>
       </div>
     </footer>
 

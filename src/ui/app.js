@@ -1,7 +1,14 @@
-import { buildBatchPlan, computeBatchManifestHash, parseBatchCsv } from '../core/batchPlan.js';
+import {
+  buildBatchPlan,
+  computeBatchManifestHash,
+  parseBatchCsv,
+  verifyManifestAgainstMemoHash,
+} from '../core/batchPlan.js';
 import { buildEscrowSchedule, evaluateEscrowState } from '../core/predicates.js';
 import { xlmToStroops, stroopsToXlm } from '../core/stroops.js';
 import {
+  buildUnsignedBatchXdr,
+  buildUnsignedEscrowXdr,
   claimMilestoneEscrow,
   createMilestoneEscrow,
   fundTestnetAccount,
@@ -119,19 +126,37 @@ function renderProofPills() {
 
   const items = [
     {
-      title: 'Verified Proof 1: Milestone Escrow',
+      title: '1. Branch A · Create',
       id: txs.escrowCreate.hash,
-      meta: `Ledger #${txs.escrowCreate.ledger} · ${txs.escrowCreate.feeStroops} stroops`,
+      meta: `#${txs.escrowCreate.ledger} · 125.5 XLM`,
     },
     {
-      title: 'Verified Proof 2: On-Chain Claim',
+      title: '2. Branch A · Claim',
       id: txs.escrowClaim.hash,
-      meta: `Ledger #${txs.escrowClaim.ledger} · ${txs.escrowClaim.feeStroops} stroops`,
+      meta: `#${txs.escrowClaim.ledger} · Payee`,
     },
+    ...(txs.expiredEscrowCreate
+      ? [
+          {
+            title: '3. Branch B · Expiry',
+            id: txs.expiredEscrowCreate.hash,
+            meta: `#${txs.expiredEscrowCreate.ledger} · 42 XLM`,
+          },
+        ]
+      : []),
+    ...(txs.sponsorReclaim
+      ? [
+          {
+            title: '4. Branch B · Reclaim',
+            id: txs.sponsorReclaim.hash,
+            meta: `#${txs.sponsorReclaim.ledger} · Sponsor`,
+          },
+        ]
+      : []),
     {
-      title: 'Verified Proof 3: Atomic 3-Row Batch',
+      title: '5. Atomic 3-Op Batch',
       id: txs.atomicBatch.hash,
-      meta: `Ledger #${txs.atomicBatch.ledger} · 3 ops · SHA-256 Memo`,
+      meta: `#${txs.atomicBatch.ledger} · SHA-256`,
     },
   ];
 
@@ -521,11 +546,96 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('form-batch').addEventListener('submit', handleBatchSubmit);
 
+  // CSV <-> On-Chain Memo.hash Audit Verifier
+  document.getElementById('btn-load-verified-csv')?.addEventListener('click', () => {
+    const memoHex = VERIFIED_TESTNET_PROOF?.transactions?.atomicBatch?.manifestHashHex || '';
+    const refNote = VERIFIED_TESTNET_PROOF?.batchReferenceNote || '';
+    const csvSample = VERIFIED_TESTNET_PROOF?.batchCsvSample || '';
+    document.getElementById('audit-memo-hex').value = memoHex;
+    document.getElementById('audit-ref-note').value = refNote;
+    document.getElementById('audit-csv-text').value = csvSample;
+  });
+
+  document.getElementById('btn-run-manifest-audit')?.addEventListener('click', async () => {
+    const out = document.getElementById('manifest-audit-result');
+    const memoHex = document.getElementById('audit-memo-hex').value.trim();
+    const refNote = document.getElementById('audit-ref-note').value.trim();
+    const csvText = document.getElementById('audit-csv-text').value;
+    try {
+      const res = await verifyManifestAgainstMemoHash(csvText, memoHex, { referenceNote: refNote });
+      out.innerHTML = `
+        <span class="badge ${res.matches ? 'badge-ok' : 'badge-err'}">${
+          res.matches ? 'SHA-256 MATCH · ZERO TAMPERING' : 'MISMATCH · MANIFEST ALTERED'
+        }</span>
+        <div class="kv-list mt-16">
+          <div class="kv"><span>Rows / Total</span><strong class="mono num">${res.operationCount} ops · ${escapeHtml(res.totalXlm)} XLM</strong></div>
+          <div class="kv"><span>Computed SHA-256</span><code class="mono break-all">${escapeHtml(res.computedHex)}</code></div>
+          <div class="kv"><span>On-Chain Memo.hash</span><code class="mono break-all">${escapeHtml(res.expectedHex)}</code></div>
+        </div>
+      `;
+    } catch (err) {
+      out.innerHTML = `<span class="badge badge-err">Audit Error</span><p class="mt-16">${escapeHtml(err.message)}</p>`;
+    }
+  });
+
+  // Export Unsigned XDR (Escrow)
+  document.getElementById('btn-escrow-xdr')?.addEventListener('click', async () => {
+    const out = document.getElementById('escrow-result');
+    const sponsorPub = state.sponsor?.publicKey || VERIFIED_TESTNET_PROOF?.sponsorPublicKey;
+    const recipient = document.getElementById('escrow-recipient').value.trim() || state.recipient?.publicKey || sponsorPub;
+    const amountRaw = document.getElementById('escrow-amount').value.trim();
+    const memoText = document.getElementById('escrow-memo').value.trim();
+    const delay = Number(document.getElementById('escrow-delay').value || 0);
+    const windowSec = Number(document.getElementById('escrow-window').value || 86400);
+    out.innerHTML = '<p class="muted">Building unsigned Stellar XDR from live sequence...</p>';
+    try {
+      const amountCanonical = stroopsToXlm(xlmToStroops(amountRaw));
+      const schedule = buildEscrowSchedule({ nowSec: Math.floor(Date.now() / 1000), unlockDelaySec: delay, claimWindowSec: windowSec });
+      const res = await buildUnsignedEscrowXdr({
+        sponsorPublicKey: sponsorPub,
+        recipientPublicKey: recipient,
+        amountXlm: amountCanonical,
+        schedule,
+        memoText,
+      });
+      out.innerHTML = `
+        <span class="badge badge-ok">UNSIGNED XDR READY (EXTERNAL SIGNING)</span>
+        <p class="muted-sm mt-16">Paste into Stellar Laboratory or Freighter to sign without exposing keys.</p>
+        <div class="code-panel mono mt-16">${escapeHtml(res.xdr)}</div>
+      `;
+    } catch (err) {
+      out.innerHTML = `<span class="badge badge-err">XDR Build Failed</span><p class="mt-16">${escapeHtml(err.message)}</p>`;
+    }
+  });
+
+  // Export Unsigned XDR (Batch)
+  document.getElementById('btn-batch-xdr')?.addEventListener('click', async () => {
+    const out = document.getElementById('batch-result');
+    const built = await updateBatchPreview();
+    if (!built) return;
+    const sponsorPub = state.sponsor?.publicKey || VERIFIED_TESTNET_PROOF?.sponsorPublicKey;
+    out.innerHTML = '<p class="muted">Building unsigned atomic batch XDR...</p>';
+    try {
+      const res = await buildUnsignedBatchXdr({
+        sponsorPublicKey: sponsorPub,
+        plan: built.plan,
+        manifestHashHex: built.manifestHashHex,
+      });
+      out.innerHTML = `
+        <span class="badge badge-ok">UNSIGNED BATCH XDR READY (${res.operationCount} OPS)</span>
+        <p class="muted-sm mt-16">Includes SHA-256 Memo.hash. Ready for external wallet or multisig signing.</p>
+        <div class="code-panel mono mt-16">${escapeHtml(res.xdr)}</div>
+      `;
+    } catch (err) {
+      out.innerHTML = `<span class="badge badge-err">XDR Build Failed</span><p class="mt-16">${escapeHtml(err.message)}</p>`;
+    }
+  });
+
   if (state.sponsor && state.recipient) {
     syncWalletsUI();
   }
 
-  // Auto-load Proof #3 (Atomic 3-row batch with SHA-256 Memo.hash) on first paint
+  // Auto-load Proof #5 (Atomic 3-row batch with SHA-256 Memo.hash) on first paint
   const initialHash = VERIFIED_TESTNET_PROOF?.transactions?.atomicBatch?.hash;
   if (initialHash) {
     document.getElementById('input-verify-id').value = initialHash;

@@ -106,3 +106,27 @@ export async function computeBatchManifestHash(plan) {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
+
+/**
+ * Independently verify a CSV payout manifest against an on-chain 64-char hex Memo.hash.
+ * @param {string} csvText
+ * @param {string} onChainMemoHex
+ * @param {{ referenceNote?: string }} [opts]
+ */
+export async function verifyManifestAgainstMemoHash(csvText, onChainMemoHex, opts = {}) {
+  const expectedHex = String(onChainMemoHex ?? '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(expectedHex)) {
+    throw new Error('On-chain Memo.hash must be a 64-character lowercase hex string.');
+  }
+  const rows = parseBatchCsv(csvText);
+  const plan = buildBatchPlan(rows, opts);
+  const computedHex = await computeBatchManifestHash(plan);
+  return {
+    matches: computedHex === expectedHex,
+    computedHex,
+    expectedHex,
+    operationCount: plan.operationCount,
+    totalXlm: plan.totalXlm,
+    referenceNote: plan.referenceNote,
+  };
+}

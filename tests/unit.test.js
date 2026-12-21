@@ -18,6 +18,7 @@ import {
   computeBatchManifestHash,
   isValidStellarAddressFormat,
   parseBatchCsv,
+  verifyManifestAgainstMemoHash,
 } from '../src/core/batchPlan.js';
 
 const SAMPLE_ADDR_1 = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7';
@@ -31,6 +32,7 @@ describe('stroops exact BigInt math', () => {
     assert.equal(stroopsToXlm(1255000001n), '125.5000001');
     assert.equal(stroopsToXlm(1255000000n, { trim: true }), '125.5');
     assert.equal(stroopsToXlm(10000000n, { trim: true }), '1');
+    assert.equal(stroopsToXlm(0n, { trim: true }), '0');
   });
 
   it('rejects negative, malformed, or >7-decimal amounts', () => {
@@ -38,6 +40,7 @@ describe('stroops exact BigInt math', () => {
     assert.throws(() => xlmToStroops('1.12345678'));
     assert.throws(() => xlmToStroops('abc'));
     assert.throws(() => xlmToStroops(''));
+    assert.throws(() => stroopsToXlm(-1n));
   });
 
   it('calculates atomic transaction fees within Stellar 100-op ceiling', () => {
@@ -76,6 +79,16 @@ describe('dual-branch ClaimPredicate escrow lifecycle', () => {
     assert.equal(afterExpiry.sponsorCanReclaim, true);
   });
 
+  it('supports immediate release schedules (unlockDelaySec = 0) and rejects invalid windows', () => {
+    const imm = buildEscrowSchedule({ nowSec: 1_700_000_000, unlockDelaySec: 0, claimWindowSec: 60 });
+    assert.equal(imm.immediateRelease, true);
+    assert.equal(evaluateEscrowState(imm, 1_700_000_000).phase, 'CLAIMABLE');
+    assert.equal(evaluateEscrowState(imm, 1_700_000_060).phase, 'EXPIRED_RECLAIMABLE');
+
+    assert.throws(() => buildEscrowSchedule({ nowSec: 1_700_000_000, unlockDelaySec: -1, claimWindowSec: 60 }));
+    assert.throws(() => buildEscrowSchedule({ nowSec: 1_700_000_000, unlockDelaySec: 0, claimWindowSec: 0 }));
+  });
+
   it('formats Horizon JSON predicate trees into readable rules', () => {
     const label = describeHorizonPredicate({
       and: [
@@ -87,10 +100,11 @@ describe('dual-branch ClaimPredicate escrow lifecycle', () => {
       label,
       'NOT (Before 2026-12-20T12:00:00Z) AND Before 2026-12-21T12:00:00Z'
     );
+    assert.equal(describeHorizonPredicate({ unconditional: true }), 'Unconditional (claim anytime)');
   });
 });
 
-describe('atomic batch settlement planner & SHA-256 manifest hash', () => {
+describe('atomic batch settlement planner & SHA-256 manifest verification', () => {
   it('parses CSV rows, sums exact BigInt stroops, and produces deterministic 64-hex hash', async () => {
     const csv = `
       # Comment line ignored
@@ -113,7 +127,25 @@ describe('atomic batch settlement planner & SHA-256 manifest hash', () => {
     assert.equal(hashA, hashB);
   });
 
-  it('rejects empty plans, zero amounts, invalid keys, and >100 operations', () => {
+  it('verifies a CSV manifest against an on-chain Memo.hash and catches tampering', async () => {
+    const csv = `${SAMPLE_ADDR_1}, 42.25, Core audit\n${SAMPLE_ADDR_2}, 18.5, Docs`;
+    const plan = buildBatchPlan(parseBatchCsv(csv), { referenceNote: 'Q4 Grant' });
+    const hash = await computeBatchManifestHash(plan);
+
+    const ok = await verifyManifestAgainstMemoHash(csv, hash, { referenceNote: 'Q4 Grant' });
+    assert.equal(ok.matches, true);
+    assert.equal(ok.totalXlm, '60.75');
+
+    const tamperedCsv = `${SAMPLE_ADDR_1}, 42.26, Core audit\n${SAMPLE_ADDR_2}, 18.5, Docs`;
+    const bad = await verifyManifestAgainstMemoHash(tamperedCsv, hash, { referenceNote: 'Q4 Grant' });
+    assert.equal(bad.matches, false);
+    assert.notEqual(bad.computedHex, bad.expectedHex);
+
+    await assert.rejects(() => verifyManifestAgainstMemoHash(csv, 'not-a-valid-hex'));
+  });
+
+  it('rejects empty plans, malformed CSV, zero amounts, invalid keys, and >100 operations', () => {
+    assert.throws(() => parseBatchCsv('ONLY_ONE_COLUMN'));
     assert.throws(() => buildBatchPlan([]));
     assert.throws(() =>
       buildBatchPlan([{ destination: SAMPLE_ADDR_1, amount: '0' }])
