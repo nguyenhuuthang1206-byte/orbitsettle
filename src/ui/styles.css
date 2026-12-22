@@ -211,6 +211,14 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.hero-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
 .stat-chip {
   background: var(--bg-l1);
   border: 1px solid var(--border);

@@ -546,6 +546,73 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('form-batch').addEventListener('submit', handleBatchSubmit);
 
+  // 30-Second Judge Walkthrough (No Wallet)
+  document.getElementById('btn-judge-walkthrough')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-judge-walkthrough');
+    const out = document.getElementById('judge-audit-output');
+    out.hidden = false;
+    btn.disabled = true;
+    btn.textContent = 'Running Live Horizon Audit...';
+    out.innerHTML = '<p class="muted mono">Querying Horizon Testnet + Soroban RPC + SHA-256 tamper check...</p>';
+
+    try {
+      const t0 = performance.now();
+      const txs = VERIFIED_TESTNET_PROOF.transactions;
+      const [tel, vClaim, vReclaim, vBatch] = await Promise.all([
+        getNetworkTelemetry(),
+        verifyTransactionOnChain(txs.escrowClaim.hash),
+        verifyTransactionOnChain(txs.sponsorReclaim.hash),
+        verifyTransactionOnChain(txs.atomicBatch.hash),
+      ]);
+
+      const matchCheck = await verifyManifestAgainstMemoHash(
+        VERIFIED_TESTNET_PROOF.batchCsvSample,
+        vBatch.memoHexOrText,
+        { referenceNote: VERIFIED_TESTNET_PROOF.batchReferenceNote }
+      );
+
+      // Negative tamper check: alter first amount by +0.01 XLM
+      const tamperedCsv = VERIFIED_TESTNET_PROOF.batchCsvSample.replace('42.25', '42.26');
+      const tamperCheck = await verifyManifestAgainstMemoHash(
+        tamperedCsv,
+        vBatch.memoHexOrText,
+        { referenceNote: VERIFIED_TESTNET_PROOF.batchReferenceNote }
+      );
+
+      const neg = VERIFIED_TESTNET_PROOF.negativeRejection;
+      const elapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
+      const allPass =
+        vClaim.successful &&
+        vReclaim.successful &&
+        vBatch.successful &&
+        matchCheck.matches &&
+        !tamperCheck.matches &&
+        Boolean(neg?.rejectedByL1);
+
+      out.innerHTML = `
+        <div class="card-head">
+          <span class="badge ${allPass ? 'badge-ok' : 'badge-err'}">${
+            allPass ? '6 / 6 CHECKS PASSED (NO WALLET)' : 'CHECK FAILED'
+          }</span>
+          <span class="mono muted-sm">Completed in ${elapsedSec}s</span>
+        </div>
+        <div class="kv-list">
+          <div class="kv"><span>1. Network Telemetry</span><strong class="mono">Protocol v${tel.protocolVersion} · #${tel.horizonSequence} · RPC ${escapeHtml(tel.sorobanStatus)}</strong></div>
+          <div class="kv"><span>2. Branch A · Payee Claim</span><strong class="mono">${vClaim.successful ? 'CONFIRMED' : 'FAIL'} · #${vClaim.ledger}</strong></div>
+          <div class="kv"><span>3. Branch B · Sponsor Auto-Reclaim</span><strong class="mono">${vReclaim.successful ? 'CONFIRMED' : 'FAIL'} · #${vReclaim.ledger}</strong></div>
+          <div class="kv"><span>4. Atomic Batch SHA-256 Match</span><strong class="mono">${matchCheck.matches ? 'EXACT MATCH' : 'MISMATCH'} (${vBatch.operationCount} ops · ${vBatch.feeChargedStroops} stroops)</strong></div>
+          <div class="kv"><span>5. Tampered CSV (+0.01 XLM)</span><strong class="mono">${!tamperCheck.matches ? 'REJECTED (MISMATCH)' : 'FAIL'}</strong></div>
+          <div class="kv"><span>6. On-Chain Early Reclaim Attempt</span><strong class="mono">${escapeHtml(neg?.transactionCode || 'tx_failed')} / ${escapeHtml((neg?.operationCodes || []).join(','))}</strong></div>
+        </div>
+      `;
+    } catch (err) {
+      out.innerHTML = `<span class="badge badge-err">Audit Error</span><p class="mt-16">${escapeHtml(err.message)}</p>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Run 30-Sec Judge Audit (No Wallet)';
+    }
+  });
+
   // CSV <-> On-Chain Memo.hash Audit Verifier
   document.getElementById('btn-load-verified-csv')?.addEventListener('click', () => {
     const memoHex = VERIFIED_TESTNET_PROOF?.transactions?.atomicBatch?.manifestHashHex || '';

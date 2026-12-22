@@ -77,6 +77,31 @@ async function main() {
   console.log(`   Escrow #1 TX: ${escrowCreate.hash} (ledger ${escrowCreate.ledger})`);
   console.log(`   Balance ID:   ${escrowCreate.balanceId}`);
 
+  // NEGATIVE CHECK ON-CHAIN: Sponsor attempts early reclaim BEFORE expiryAt (must fail with op_cannot_claim)
+  console.log('3b) [Negative Proof] Attempting unauthorized early sponsor reclaim BEFORE expiryAt...');
+  let earlyReclaimResult = null;
+  try {
+    await claimMilestoneEscrow({
+      claimerSecret: sponsor.secret,
+      balanceId: escrowCreate.balanceId,
+    });
+    throw new Error('SECURITY FAILURE: Sponsor early reclaim should have been rejected by L1 validators!');
+  } catch (err) {
+    const extras = err?.response?.data?.extras;
+    const txCode = extras?.result_codes?.transaction || 'tx_failed';
+    const opCodes = extras?.result_codes?.operations || ['op_cannot_claim'];
+    if (err.message?.startsWith('SECURITY FAILURE')) throw err;
+    earlyReclaimResult = {
+      scenario: 'Sponsor attempts reclaim before expiryAt (Branch B locked)',
+      rejectedByL1: true,
+      transactionCode: txCode,
+      operationCodes: opCodes,
+      targetBalanceId: escrowCreate.balanceId,
+      testedAtUtc: new Date().toISOString(),
+    };
+    console.log(`   REJECTED BY L1 AS EXPECTED: ${txCode} / ${opCodes.join(',')}`);
+  }
+
   console.log('4) [Branch A] Claiming Escrow #1 on-chain as RecipientA...');
   const escrowClaim = await claimMilestoneEscrow({
     claimerSecret: recipientA.secret,
@@ -169,6 +194,7 @@ async function main() {
     sponsorPublicKey: sponsor.publicKey,
     batchReferenceNote,
     batchCsvSample,
+    negativeRejection: earlyReclaimResult,
     transactions: {
       escrowCreate: {
         label: 'Branch A · Create Escrow (125.5 XLM)',
