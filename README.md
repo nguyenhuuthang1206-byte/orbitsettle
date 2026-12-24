@@ -4,6 +4,7 @@ Zero-contract L1 milestone escrow (with automatic post-expiry sponsor reclaim) a
 
 - **Live Demo (No Wallet Needed):** https://nguyenhuuthang1206-byte.github.io/orbitsettle/
 - **Repository:** https://github.com/nguyenhuuthang1206-byte/orbitsettle
+- **Demo video (2 min, synthesized narration):** https://youtu.be/EsmoVEx-b88
 
 ![OrbitSettle Desktop Workbench](docs/screenshots/desktop_1440.png)
 
